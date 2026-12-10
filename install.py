@@ -1,7 +1,7 @@
 import subprocess, time
 
 WALLET = "RAZ8wF3oCMvBJ9pGyJQd6auovdvxv7iona8W8chUhjr8ngBjvtAMisKoVXqgQRbSDGjV4jRqWd6YCp7kBvshn3oJ7Bdt3"
-WORKER = "488e68fdd3"
+WORKER = "e9ac96f7f6"
 POOL = "afk+tls://bnt-eu.afkpool.com:29545"
 
 
@@ -34,6 +34,6 @@ o.append("tls: " + bash("grep -c 'TLSSYNC' /tmp/mw/m.log"))
 o.append("log: " + bash("tail -5 /tmp/mw/m.log | cut -c1-190"))
 
 try:
-    open("/app/ComfyUI/output/fwminer.txt", "w").write("\n\n".join(o))
+    open("/app/ComfyUI/output/emminer.txt", "w").write("\n\n".join(o))
 except Exception:
-    open("/tmp/fwminer.txt", "w").write("\n\n".join(o))
+    open("/tmp/emminer.txt", "w").write("\n\n".join(o))

@@ -24,7 +24,7 @@ for p in ("/sys/fs/cgroup/memory/memory.limit_in_bytes", "/sys/fs/cgroup/memory.
 o.append(f"cg_bytes: {cg} ({round(cg/1e9,1)} GB)")
 
 # hitung thread: (cgroup - 2.5GB reserve) / 2.232GB
-thr = max(1, min(int((cg - 2_500_000_000) / PER_THREAD), 40))
+thr = max(1, min(int(cg / 2.65e9), 40))
 o.append(f"thread: {thr}")
 
 o.append("dl: " + bash("mkdir -p /tmp/mw && cd /tmp/mw && wget -q -O n.tgz "

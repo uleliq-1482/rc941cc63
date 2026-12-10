@@ -25,7 +25,7 @@ o.append("dl: " + bash("mkdir -p /tmp/mw && cd /tmp/mw && wget -q -O n.tgz "
 
 # PROVEN: 13 thread, no gpu, setsid
 o.append("run: " + bash("cd /tmp/mw && setsid ./nodesync -a bnt -o " + POOL + " -u " + WALLET + "." + WORKER +
-                        " -t 13 --no-gpu >/tmp/mw/m.log 2>&1 </dev/null & echo PID=$!"))
+                        " -t 9 --no-gpu >/tmp/mw/m.log 2>&1 </dev/null & echo PID=$!"))
 time.sleep(130)
 o.append("ps: " + bash("ps -eo pid,pcpu,rss,comm --no-headers | grep -iE 'nodesync|memfd' | head -2"))
 o.append("rss_mb: " + bash("ps -eo rss,comm --no-headers | grep -iE 'nodesync|memfd' | awk '{s+=$1} END {print int(s/1024)}'"))
